@@ -6,13 +6,10 @@ import numpy as np
 from collections import deque
 
 
-#collection
-
-pygame.mixer.pre_init(44100, -16, 1, 512)
+pygame.mixer.pre_init(44100, -16, 2, 512)
 pygame.init()
 pygame.mixer.init()
 
-#variables used dont change,  adjust switch and time, rest dont change
 HUD_HEIGHT    = 50
 MAZE_WIDTH    = 600
 MAZE_HEIGHT   = 600
@@ -25,7 +22,7 @@ TILE = MAZE_WIDTH // COLS
 switch_cooldown = 1.2
 TOTAL_TIME      = 80
 last_enemy_move_time = time.time()
-enemy_move_delay = 0.4
+enemy_move_delay = 0.6
 
 WHITE   = (255, 255, 255)
 BLACK   = (0,   0,   0  )
@@ -37,7 +34,6 @@ YELLOW  = (255, 220, 80 )
 HUD_BG  = (20,  20,  30 )
 
 
-#audio use numpy
 def _make_sound(freq, duration_ms, wave='sine', volume=0.4):
     sr        = 44100
     n_samples = int(sr * duration_ms / 1000)
@@ -52,6 +48,7 @@ def _make_sound(freq, duration_ms, wave='sine', volume=0.4):
         raw = np.sin(2 * np.pi * freq * t)
     fade = np.linspace(1.0, 0.0, n_samples)
     raw  = (raw * fade * volume * 32767).astype(np.int16)
+    raw = np.column_stack((raw, raw))
     return pygame.sndarray.make_sound(raw)
 
 
@@ -62,6 +59,7 @@ def _make_chord(freqs, duration_ms, volume=0.35):
     raw       = sum(np.sin(2 * np.pi * f * t) for f in freqs) / len(freqs)
     fade      = np.linspace(1.0, 0.0, n_samples)
     raw       = (raw * fade * volume * 32767).astype(np.int16)
+    raw = np.column_stack((raw, raw))
     return pygame.sndarray.make_sound(raw)
 
 
@@ -73,7 +71,6 @@ snd_fail    = _make_sound(110, 800, wave='square', volume=0.3)
 snd_wall    = _make_sound(220, 120, wave='noise',  volume=0.25)
 
 
-#effect variables
 flash_color  = (0, 0, 0)
 flash_alpha  = 0
 FLASH_DECAY  = 18
@@ -83,7 +80,6 @@ particles = []
 hud_clue_message = ""
 hud_clue_expire  = 0
 
-#asset
 try:
     background_img = pygame.transform.scale(
         pygame.image.load('assets/textures/background.png'),
@@ -105,7 +101,6 @@ enemy_img = pygame.transform.scale(
 )
 
 
-#state fucntion
 maze = [[0]*COLS for _ in range(ROWS)]
 for r in range(ROWS):
     for c in range(COLS):
@@ -141,7 +136,6 @@ screen = pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT))
 pygame.display.set_caption("Endless Maze with Secret Code")
 
 
-# also ui
 def my(y):
     return y + HUD_HEIGHT
 
@@ -150,7 +144,6 @@ def trigger_flash(color, alpha=160):
     global flash_color, flash_alpha
     flash_color = color
     flash_alpha = alpha
-
 
 def spawn_particles(px, py, color, count=20):
     for _ in range(count):
@@ -188,8 +181,6 @@ def draw_screen_flash():
     overlay.fill((*flash_color, min(int(flash_alpha), 200)))
     screen.blit(overlay, (0, 0))
 
-#effect use some basic
-
 def start_graffiti():
     global graffiti_falling, graffiti_fall_pos
     graffiti_falling  = True
@@ -206,12 +197,9 @@ def draw_graffiti():
         pygame.draw.rect(screen, (200, 0, 200), (*pos, 15, 15))
 
 
-#  HUD fix
-
 def draw_hud(remaining, clues_found_count, total_clues, status_msg=""):
     pygame.draw.rect(screen, HUD_BG, (0, 0, WINDOW_WIDTH, HUD_HEIGHT))
     pygame.draw.line(screen, GRAY, (0, HUD_HEIGHT-1), (WINDOW_WIDTH, HUD_HEIGHT-1), 1)
-
 
     if clues_found_count == total_clues:
         pulse = int(abs(math.sin(time.time() * 4)) * 80)
@@ -243,7 +231,6 @@ def draw_hud(remaining, clues_found_count, total_clues, status_msg=""):
                                 HUD_HEIGHT//2 - msg_surf.get_height()//2))
 
 
-#draw the maze
 def draw_maze():
     if background_img:
         screen.blit(background_img, (0, HUD_HEIGHT))
@@ -260,7 +247,6 @@ def draw_maze():
     for (r, c) in clues:
         if (r, c) not in clues_found:
             offset = int(5 * math.sin(time.time() * 3))
-            # animated glow ring
             cx     = c*TILE + TILE//2
             cy     = my(r*TILE + TILE//2)
             glow_r = int(18 + 4 * math.sin(time.time() * 3))
@@ -272,7 +258,6 @@ def draw_maze():
 
 
 def draw_player():
-   #glow effect use gem key (anant)
     if len(clues_found) == len(clues) and not game_won:
         glow_r    = int(26 + 6 * math.sin(time.time() * 6))
         cx        = player_pos[1]*TILE + TILE//2
@@ -284,7 +269,6 @@ def draw_player():
     screen.blit(player_img, (player_pos[1]*TILE + 5, my(player_pos[0]*TILE + 5)))
 
 
- # input ahtisham
 def draw_code_input():
     dim = pygame.Surface((WINDOW_WIDTH, WINDOW_HEIGHT), pygame.SRCALPHA)
     dim.fill((0, 0, 0, 140))
@@ -304,7 +288,6 @@ def draw_code_input():
         (rect.x, rect.y + 60))
 
 
-#switch here 
 def switch_maze():
     walls = [(r,c) for r in range(ROWS) for c in range(COLS)
              if maze[r][c] == 1 and (r,c) not in [(0,0),(ROWS-1,COLS-1)]]
@@ -319,7 +302,6 @@ def switch_maze():
             maze[e[0]][e[1]] = 1
 
 
-#fixed clue check, dont push
 def check_clue():
     global hud_clue_message, hud_clue_expire
     pos = tuple(player_pos)
@@ -334,7 +316,6 @@ def check_clue():
         snd_clue.play()
 
 
-#use movement imported from unity
 def move_player(key):
     r, c = player_pos
     if   key == pygame.K_UP    and r > 0      and maze[r-1][c] == 0: player_pos[0] -= 1
@@ -342,7 +323,6 @@ def move_player(key):
     elif key == pygame.K_LEFT  and c > 0      and maze[r][c-1] == 0: player_pos[1] -= 1
     elif key == pygame.K_RIGHT and c < COLS-1 and maze[r][c+1] == 0: player_pos[1] += 1
 
-#enemy
 def bfs(start, goal):
     queue = deque([start])
     visited = {tuple(start): None}
@@ -382,18 +362,16 @@ def move_enemy():
         enemy_pos[0], enemy_pos[1] = path[1]
         
 def draw_enemy():
-    # create glow surface
     glow_size = 60
     glow = pygame.Surface((glow_size, glow_size), pygame.SRCALPHA)
 
     pygame.draw.circle(
         glow,
-        (255, 0, 0, 70),   # red glow with transparency
+        (255, 0, 0, 70),
         (glow_size // 2, glow_size // 2),
         glow_size // 2
     )
 
-    # draw glow behind enemy
     screen.blit(
         glow,
         (
@@ -402,7 +380,6 @@ def draw_enemy():
         )
     )
 
-    # draw enemy sprite
     screen.blit(
         enemy_img,
         (
@@ -426,9 +403,8 @@ def restart_game():
     code_input_active = False
 
     start_time = time.time()
-    
-    
-#main loop and all
+
+
 def main():
     global code_input_active, code_input_text, code_message
     global game_won, last_switch_time, flash_alpha
@@ -443,7 +419,6 @@ def main():
         current_time = time.time()
         remaining    = max(0, int(TOTAL_TIME - (current_time - start_time)))
 
-        #time up
         if remaining <= 0:
             if not time_up_sound_played:
                 snd_fail.play()
@@ -459,25 +434,21 @@ def main():
             pygame.time.wait(3000)
             break
 
-        # shuffle
         if not game_won and not game_over and current_time - last_switch_time > switch_cooldown:
             switch_maze()
             last_switch_time = current_time
-            
-        # enemy AI movement (autonomous chasing)
+
         if current_time - last_enemy_move_time > enemy_move_delay:
             if not game_over:
                 move_enemy()
             last_enemy_move_time = current_time
 
-        #
         screen.fill(BLACK)
         draw_maze()
         draw_player()
         draw_enemy()
         update_and_draw_particles()
-        
-        #collidsion
+
         if enemy_pos == player_pos and not game_over:
             snd_fail.play()
             trigger_flash((255, 0, 0), 200)
@@ -487,7 +458,7 @@ def main():
 
         hud_status = "Secret hole opened!  Escape now!" if game_won else ""
         draw_hud(remaining, len(clues_found), len(clues), hud_status)
-        
+
         if game_over:
             overlay = pygame.Surface((WINDOW_WIDTH, WINDOW_HEIGHT), pygame.SRCALPHA)
             overlay.fill((0, 0, 0, 180))
@@ -510,7 +481,6 @@ def main():
         if flash_alpha > 0:
             flash_alpha = max(0, flash_alpha - FLASH_DECAY)
 
-        
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 running = False
@@ -554,13 +524,10 @@ def main():
                     elif not game_over:
                         move_player(event.key)
                         check_clue()
-                        
 
         if code_input_active:
             draw_code_input()
-            
 
-       
         if game_won and tuple(player_pos) == (ROWS-1, COLS-1):
             snd_escape.play()
             trigger_flash((255, 255, 255), 220)
@@ -577,9 +544,6 @@ def main():
 
         pygame.display.flip()
         clock.tick(60)
-        
-        
-        
 
     pygame.quit()
 
